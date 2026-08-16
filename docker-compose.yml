@@ -1,0 +1,59 @@
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: sakani-postgres
+    environment:
+      POSTGRES_DB: sakani_db
+      POSTGRES_USER: sakani_user
+      POSTGRES_PASSWORD: sakani_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sakani_user -d sakani_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:alpine
+    container_name: sakani-redis
+    ports:
+      - "6379:6379"
+
+  backend:
+    build: ./sakani-backend
+    container_name: sakani-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./sakani-backend/.env
+    environment:
+      DB_HOST: postgres
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+
+  frontend:
+    build: ./sakani-frontend
+    container_name: sakani-frontend
+    ports:
+      - "3002:3002"
+    environment:
+      - NEXT_TELEMETRY_DISABLED=1
+      - NODE_ENV=development
+    depends_on:
+      - backend
+    tmpfs:
+      - /app/.next
+
+volumes:
+  postgres_data:
